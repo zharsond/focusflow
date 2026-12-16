@@ -5,7 +5,6 @@ import { Check, Clock, Sparkles } from 'lucide-react';
 import { useFocusFlow } from '@/context/FocusFlowContext';
 import { QUADRANT_META, QuadrantId } from '@/types/focusflow';
 import { InstallPwaBanner } from '@/components/InstallPwaBanner';
-import { ThemeToggle } from '@/components/ThemeToggle';
 
 export default function DashboardPage() {
   const { data, isLoaded, toggleComplete, setActiveTimerTask } = useFocusFlow();
@@ -41,7 +40,6 @@ export default function DashboardPage() {
             </p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight">FocusFlow</h1>
           </div>
-          <ThemeToggle />
         </div>
 
         <div className="mt-3 flex items-center gap-2 rounded-2xl bg-blue-500/10 px-3.5 py-2.5 text-xs font-medium text-blue-600 dark:text-blue-400">

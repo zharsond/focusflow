@@ -246,9 +246,26 @@ export function FocusFlowProvider({ children }: { children: React.ReactNode }) {
       ? data[listType].map((t) => (t.id === task.id ? task : t))
       : [...data[listType], task];
 
+    const today = getTodayString();
+    const updatedHistory = exists
+      ? data.history.map((entry) =>
+          entry.date === today
+            ? {
+                ...entry,
+                completedItems: entry.completedItems.map((record) =>
+                  record.id === task.id
+                    ? { ...record, title: task.title, quadrant: task.quadrant }
+                    : record
+                ),
+              }
+            : entry
+        )
+      : data.history;
+
     persist({
       ...data,
       [listType]: listType === 'top3' ? updatedList.slice(0, 3) : updatedList,
+      history: updatedHistory,
     });
   };
 

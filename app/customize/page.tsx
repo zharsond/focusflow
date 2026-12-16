@@ -1,40 +1,90 @@
 'use client';
 
-import { useState } from 'react';
-import { Download, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Check, Download, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { useFocusFlow } from '@/context/FocusFlowContext';
 import { QUADRANT_META, QuadrantId, TaskItem } from '@/types/focusflow';
 
 export default function CustomizePage() {
   const { data, isLoaded, upsertTask, deleteTask, toggleHabitToday, resetToSeed } = useFocusFlow();
   const [activeTab, setActiveTab] = useState<'top3' | 'habits'>('top3');
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [quadrant, setQuadrant] = useState<QuadrantId>('Q2');
   const [notes, setNotes] = useState('');
   const [projectTag, setProjectTag] = useState('');
-  const [durationMinutes, setDurationMinutes] = useState(30);
+  const [durationInput, setDurationInput] = useState('30');
+  const formRef = useRef<HTMLFormElement>(null);
 
   if (!isLoaded) return null;
 
-  const handleAdd = (e: React.FormEvent) => {
+  const currentList = data[activeTab];
+  const editingItem = currentList.find((item) => item.id === editingId) ?? null;
+  const showForm = activeTab === 'habits' || data.top3.length < 3 || editingItem !== null;
+
+  const resetForm = () => {
+    setEditingId(null);
+    setTitle('');
+    setQuadrant('Q2');
+    setNotes('');
+    setProjectTag('');
+    setDurationInput('30');
+  };
+
+  const handleTabChange = (tab: 'top3' | 'habits') => {
+    setActiveTab(tab);
+    resetForm();
+  };
+
+  const handleStartEdit = (item: TaskItem) => {
+    setEditingId(item.id);
+    setTitle(item.title);
+    setQuadrant(item.quadrant);
+    setNotes(item.notes ?? '');
+    setProjectTag(item.projectTag ?? '');
+    setDurationInput(String(item.durationMinutes));
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
 
-    const newItem: TaskItem = {
-      id: `${activeTab}-${Date.now()}`,
-      title: title.trim(),
-      quadrant,
-      notes: notes.trim() || undefined,
-      projectTag: projectTag.trim() || undefined,
-      durationMinutes,
-      completed: false,
-      selectedToday: true,
-    };
+    const parsedDuration = Number(durationInput);
+    const safeDuration =
+      Number.isFinite(parsedDuration) && parsedDuration > 0
+        ? Math.min(180, Math.max(5, Math.round(parsedDuration)))
+        : 30;
 
-    upsertTask(activeTab, newItem);
-    setTitle('');
-    setNotes('');
-    setProjectTag('');
+    const nextItem: TaskItem = editingItem
+      ? {
+          ...editingItem,
+          title: title.trim(),
+          quadrant,
+          notes: notes.trim() || undefined,
+          projectTag: projectTag.trim() || undefined,
+          durationMinutes: safeDuration,
+        }
+      : {
+          id: `${activeTab}-${Date.now()}`,
+          title: title.trim(),
+          quadrant,
+          notes: notes.trim() || undefined,
+          projectTag: projectTag.trim() || undefined,
+          durationMinutes: safeDuration,
+          completed: false,
+          selectedToday: true,
+        };
+
+    upsertTask(activeTab, nextItem);
+    resetForm();
+  };
+
+  const handleDelete = (id: string) => {
+    if (editingId === id) {
+      resetForm();
+    }
+    deleteTask(activeTab, id);
   };
 
   const handleExportJson = () => {
@@ -50,10 +100,9 @@ export default function CustomizePage() {
   const handleReset = () => {
     if (window.confirm('Kembalikan seluruh data ke pengaturan awal (Seed Data)?')) {
       resetToSeed();
+      resetForm();
     }
   };
-
-  const currentList = data[activeTab];
 
   return (
     <div className="space-y-6">
@@ -85,7 +134,7 @@ export default function CustomizePage() {
       {/* Tab Switcher */}
       <div className="grid grid-cols-2 rounded-2xl bg-slate-200/70 p-1 dark:bg-slate-900">
         <button
-          onClick={() => setActiveTab('top3')}
+          onClick={() => handleTabChange('top3')}
           className={`rounded-xl py-2 text-xs font-semibold transition-colors ${
             activeTab === 'top3'
               ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'
@@ -95,7 +144,7 @@ export default function CustomizePage() {
           Top 3 Prioritas ({data.top3.length}/3)
         </button>
         <button
-          onClick={() => setActiveTab('habits')}
+          onClick={() => handleTabChange('habits')}
           className={`rounded-xl py-2 text-xs font-semibold transition-colors ${
             activeTab === 'habits'
               ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'
@@ -106,15 +155,33 @@ export default function CustomizePage() {
         </button>
       </div>
 
-      {/* Form Tambah Item */}
-      {(activeTab === 'habits' || data.top3.length < 3) && (
+      {/* Form Tambah / Edit Item */}
+      {showForm && (
         <form
-          onSubmit={handleAdd}
+          ref={formRef}
+          onSubmit={handleSubmit}
           className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
         >
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Tambah {activeTab === 'top3' ? 'Prioritas Utama' : 'Kebiasaan Baru'}
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              {editingItem ? 'Edit' : 'Tambah'}{' '}
+              {activeTab === 'top3'
+                ? 'Prioritas Utama'
+                : editingItem
+                  ? 'Kebiasaan'
+                  : 'Kebiasaan Baru'}
+            </h2>
+            {editingItem && (
+              <button
+                type="button"
+                onClick={resetForm}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+              >
+                <X className="h-3.5 w-3.5" />
+                Batal
+              </button>
+            )}
+          </div>
           <input
             type="text"
             required
@@ -157,8 +224,8 @@ export default function CustomizePage() {
               type="number"
               min={5}
               max={180}
-              value={durationMinutes}
-              onChange={(e) => setDurationMinutes(Number(e.target.value))}
+              value={durationInput}
+              onChange={(e) => setDurationInput(e.target.value)}
               placeholder="Durasi timer (menit)"
               className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
             />
@@ -172,13 +239,24 @@ export default function CustomizePage() {
             className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
           />
 
-          <button
-            type="submit"
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-2.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-500"
-          >
-            <Plus className="h-4 w-4" />
-            Simpan Item
-          </button>
+          <div className="flex gap-2">
+            {editingItem && (
+              <button
+                type="button"
+                onClick={resetForm}
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                Batal
+              </button>
+            )}
+            <button
+              type="submit"
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-2.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-500"
+            >
+              {editingItem ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+              {editingItem ? 'Simpan Perubahan' : 'Simpan Item'}
+            </button>
+          </div>
         </form>
       )}
 
@@ -186,22 +264,28 @@ export default function CustomizePage() {
       <div className="space-y-2.5">
         {currentList.map((item) => {
           const meta = QUADRANT_META[item.quadrant];
+          const isEditing = editingId === item.id;
           return (
             <div
               key={item.id}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900"
+              className={`flex items-center justify-between gap-3 rounded-2xl border bg-white p-3.5 transition-colors dark:bg-slate-900 ${
+                isEditing
+                  ? 'border-blue-500 ring-2 ring-blue-500/20'
+                  : 'border-slate-200 dark:border-slate-800'
+              }`}
             >
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${meta.bg}`} />
                   <p className="truncate text-sm font-medium">{item.title}</p>
                 </div>
-                <p className="mt-0.5 pl-4 text-[11px] text-slate-400">
+                <p className="mt-0.5 truncate pl-4 text-[11px] text-slate-400">
                   {meta.label} • {item.durationMinutes} menit
+                  {item.projectTag ? ` • ${item.projectTag}` : ''}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 {activeTab === 'habits' && (
                   <button
                     onClick={() => toggleHabitToday(item.id)}
@@ -215,8 +299,21 @@ export default function CustomizePage() {
                   </button>
                 )}
                 <button
-                  onClick={() => deleteTask(activeTab, item.id)}
-                  aria-label="Hapus item"
+                  onClick={() => handleStartEdit(item)}
+                  aria-label={`Edit ${item.title}`}
+                  title="Edit"
+                  className={`rounded-lg p-2 transition-colors ${
+                    isEditing
+                      ? 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400'
+                      : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Pencil className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={() => handleDelete(item.id)}
+                  aria-label={`Hapus ${item.title}`}
+                  title="Hapus"
                   className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950/40"
                 >
                   <Trash2 className="h-4 w-4" />
