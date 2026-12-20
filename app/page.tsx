@@ -64,7 +64,7 @@ export default function DashboardPage() {
             return (
               <div
                 key={task.id}
-                className={`rounded-2xl border-l-4 ${meta.border} border border-slate-200 bg-white p-4 shadow-xs transition-opacity dark:border-slate-800 dark:bg-slate-900 ${
+                className={`rounded-2xl border-l-4 ${meta.border} border  p-4 shadow-xs transition-opacity dark:border-slate-800 dark:bg-slate-900 ${
                   task.completed ? 'opacity-60' : ''
                 }`}
               >
