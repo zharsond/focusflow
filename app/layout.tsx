@@ -9,7 +9,7 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'FocusFlow — Daily Matrix PWA',
+  title: 'FocusFlow — Zharfan Sondjaja',
   description: 'Manajemen tugas harian Anti-Overwhelm & Guilt-Free berbasis Eisenhower Matrix.',
   appleWebApp: {
     capable: true,
