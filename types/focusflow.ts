@@ -8,6 +8,7 @@ export interface TaskItem {
   projectTag?: string;
   durationMinutes: number;
   completed: boolean;
+  completionNote?: string;
   selectedToday?: boolean;
 }
 
@@ -16,6 +17,7 @@ export interface CompletedRecord {
   title: string;
   quadrant: QuadrantId;
   source: 'Top 3' | 'Habit';
+  completionNote?: string;
 }
 
 export interface DailyLogEntry {

@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { CompletedRecord, DailyLogEntry, FocusFlowData, TaskItem } from '@/types/focusflow';
 
 const STORAGE_KEY = 'focusflow_pwa_data_v2';
+const TIMER_STORAGE_KEY = 'focusflow_timers_v1';
 
 const getTodayString = () => {
   const now = new Date();
@@ -128,10 +129,22 @@ function syncTodayHistory(
   const completedItems: CompletedRecord[] = [
     ...top3
       .filter((t) => t.completed)
-      .map((t) => ({ id: t.id, title: t.title, quadrant: t.quadrant, source: 'Top 3' as const })),
+      .map((t) => ({
+        id: t.id,
+        title: t.title,
+        quadrant: t.quadrant,
+        source: 'Top 3' as const,
+        completionNote: t.completionNote,
+      })),
     ...habits
       .filter((h) => h.completed)
-      .map((h) => ({ id: h.id, title: h.title, quadrant: h.quadrant, source: 'Habit' as const })),
+      .map((h) => ({
+        id: h.id,
+        title: h.title,
+        quadrant: h.quadrant,
+        source: 'Habit' as const,
+        completionNote: h.completionNote,
+      })),
   ];
 
   const filteredHistory = history.filter((entry) => entry.date !== today);
@@ -145,12 +158,24 @@ function syncTodayHistory(
   );
 }
 
+interface PendingCompletion {
+  listType: 'top3' | 'habits';
+  task: TaskItem;
+}
+
 interface FocusFlowContextType {
   data: FocusFlowData;
   isLoaded: boolean;
   activeTimerTask: TaskItem | null;
   setActiveTimerTask: (task: TaskItem | null) => void;
-  toggleComplete: (listType: 'top3' | 'habits', id: string) => void;
+  taskTimers: Record<string, number>;
+  decrementTaskTimer: (taskId: string, defaultSeconds: number) => void;
+  clearTaskTimer: (taskId: string) => void;
+  pendingCompletion: PendingCompletion | null;
+  requestCompleteTask: (listType: 'top3' | 'habits', task: TaskItem) => void;
+  cancelCompleteTask: () => void;
+  confirmCompleteTask: (completionNote: string) => void;
+  toggleComplete: (listType: 'top3' | 'habits', id: string, completionNote?: string) => void;
   toggleHabitToday: (id: string) => void;
   upsertTask: (listType: 'top3' | 'habits', task: TaskItem) => void;
   deleteTask: (listType: 'top3' | 'habits', id: string) => void;
@@ -164,9 +189,12 @@ export function FocusFlowProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<FocusFlowData>(INITIAL_SEED_DATA);
   const [isLoaded, setIsLoaded] = useState(false);
   const [activeTimerTask, setActiveTimerTask] = useState<TaskItem | null>(null);
+  const [taskTimers, setTaskTimers] = useState<Record<string, number>>({});
+  const [pendingCompletion, setPendingCompletion] = useState<PendingCompletion | null>(null);
 
   useEffect(() => {
     const raw = localStorage.getItem(STORAGE_KEY);
+    const rawTimers = localStorage.getItem(TIMER_STORAGE_KEY);
     const today = getTodayString();
 
     if (raw) {
@@ -187,13 +215,24 @@ export function FocusFlowProvider({ children }: { children: React.ReactNode }) {
             ...parsed,
             lastResetDate: today,
             history: preservedHistory,
-            top3: parsed.top3.map((t) => ({ ...t, completed: false })),
-            habits: parsed.habits.map((h) => ({ ...h, completed: false })),
+            top3: parsed.top3.map((t) => ({ ...t, completed: false, completionNote: undefined })),
+            habits: parsed.habits.map((h) => ({ ...h, completed: false, completionNote: undefined })),
           };
           setData(refreshed);
           localStorage.setItem(STORAGE_KEY, JSON.stringify(refreshed));
+          localStorage.removeItem(TIMER_STORAGE_KEY);
         } else {
           setData({ ...parsed, history: existingHistory });
+          if (rawTimers) {
+            try {
+              const parsedTimers = JSON.parse(rawTimers);
+              if (parsedTimers && typeof parsedTimers === 'object') {
+                setTaskTimers(parsedTimers);
+              }
+            } catch {
+              localStorage.removeItem(TIMER_STORAGE_KEY);
+            }
+          }
         }
       } catch {
         setData(INITIAL_SEED_DATA);
@@ -204,21 +243,53 @@ export function FocusFlowProvider({ children }: { children: React.ReactNode }) {
     setIsLoaded(true);
   }, []);
 
+  useEffect(() => {
+    if (!isLoaded) return;
+    localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(taskTimers));
+  }, [isLoaded, taskTimers]);
+
   const persist = (next: FocusFlowData) => {
     setData(next);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   };
 
-  const toggleComplete = (listType: 'top3' | 'habits', id: string) => {
+  const decrementTaskTimer = (taskId: string, defaultSeconds: number) => {
+    setTaskTimers((prev) => {
+      const current = prev[taskId] ?? defaultSeconds;
+      if (current <= 0) return prev;
+      return { ...prev, [taskId]: current - 1 };
+    });
+  };
+
+  const clearTaskTimer = (taskId: string) => {
+    setTaskTimers((prev) => {
+      if (!(taskId in prev)) return prev;
+      const next = { ...prev };
+      delete next[taskId];
+      return next;
+    });
+  };
+
+  const toggleComplete = (
+    listType: 'top3' | 'habits',
+    id: string,
+    completionNote?: string
+  ) => {
     const today = getTodayString();
-    const updatedTop3 =
-      listType === 'top3'
-        ? data.top3.map((item) => (item.id === id ? { ...item, completed: !item.completed } : item))
-        : data.top3;
-    const updatedHabits =
-      listType === 'habits'
-        ? data.habits.map((item) => (item.id === id ? { ...item, completed: !item.completed } : item))
-        : data.habits;
+    const cleanedNote = completionNote?.trim() || undefined;
+    const updateList = (items: TaskItem[]) =>
+      items.map((item) => {
+        if (item.id !== id) return item;
+        const nextCompleted = !item.completed;
+        return {
+          ...item,
+          completed: nextCompleted,
+          completionNote: nextCompleted ? cleanedNote : undefined,
+        };
+      });
+
+    const updatedTop3 = listType === 'top3' ? updateList(data.top3) : data.top3;
+    const updatedHabits = listType === 'habits' ? updateList(data.habits) : data.habits;
 
     const updatedHistory = syncTodayHistory(data.history, today, updatedTop3, updatedHabits);
 
@@ -229,6 +300,24 @@ export function FocusFlowProvider({ children }: { children: React.ReactNode }) {
       habits: updatedHabits,
       history: updatedHistory,
     });
+    clearTaskTimer(id);
+  };
+
+  const requestCompleteTask = (listType: 'top3' | 'habits', task: TaskItem) => {
+    setPendingCompletion({ listType, task });
+  };
+
+  const cancelCompleteTask = () => {
+    setPendingCompletion(null);
+  };
+
+  const confirmCompleteTask = (completionNote: string) => {
+    if (!pendingCompletion) return;
+    const { listType, task } = pendingCompletion;
+    if (!task.completed) {
+      toggleComplete(listType, task.id, completionNote);
+    }
+    setPendingCompletion(null);
   };
 
   const toggleHabitToday = (id: string) => {
@@ -241,7 +330,8 @@ export function FocusFlowProvider({ children }: { children: React.ReactNode }) {
   };
 
   const upsertTask = (listType: 'top3' | 'habits', task: TaskItem) => {
-    const exists = data[listType].some((t) => t.id === task.id);
+    const existing = data[listType].find((t) => t.id === task.id);
+    const exists = Boolean(existing);
     const updatedList = exists
       ? data[listType].map((t) => (t.id === task.id ? task : t))
       : [...data[listType], task];
@@ -267,6 +357,10 @@ export function FocusFlowProvider({ children }: { children: React.ReactNode }) {
       [listType]: listType === 'top3' ? updatedList.slice(0, 3) : updatedList,
       history: updatedHistory,
     });
+
+    if (existing && existing.durationMinutes !== task.durationMinutes) {
+      clearTaskTimer(task.id);
+    }
   };
 
   const deleteTask = (listType: 'top3' | 'habits', id: string) => {
@@ -274,11 +368,15 @@ export function FocusFlowProvider({ children }: { children: React.ReactNode }) {
       ...data,
       [listType]: data[listType].filter((t) => t.id !== id),
     });
+    clearTaskTimer(id);
   };
 
   const resetToSeed = () => {
     const fresh = { ...INITIAL_SEED_DATA, lastResetDate: getTodayString(), history: [] };
     persist(fresh);
+    setTaskTimers({});
+    setPendingCompletion(null);
+    setActiveTimerTask(null);
   };
 
   const importData = (jsonData: FocusFlowData) => {
@@ -287,6 +385,9 @@ export function FocusFlowProvider({ children }: { children: React.ReactNode }) {
       lastResetDate: getTodayString(),
       history: Array.isArray(jsonData.history) ? jsonData.history : [],
     });
+    setTaskTimers({});
+    setPendingCompletion(null);
+    setActiveTimerTask(null);
   };
 
   return (
@@ -296,6 +397,13 @@ export function FocusFlowProvider({ children }: { children: React.ReactNode }) {
         isLoaded,
         activeTimerTask,
         setActiveTimerTask,
+        taskTimers,
+        decrementTaskTimer,
+        clearTaskTimer,
+        pendingCompletion,
+        requestCompleteTask,
+        cancelCompleteTask,
+        confirmCompleteTask,
         toggleComplete,
         toggleHabitToday,
         upsertTask,

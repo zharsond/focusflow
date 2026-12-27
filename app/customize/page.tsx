@@ -1,7 +1,17 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertTriangle, Check, Download, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  Download,
+  Eye,
+  EyeOff,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react';
 import { useFocusFlow } from '@/context/FocusFlowContext';
 import { QUADRANT_META, QuadrantId, TaskItem } from '@/types/focusflow';
 import { PopUp } from '@/components/PopUp';
@@ -71,13 +81,15 @@ export default function CustomizePage() {
         ? Math.min(180, Math.max(5, Math.round(parsedDuration)))
         : 30;
 
+    const nextProjectTag = activeTab === 'top3' ? projectTag.trim() || undefined : undefined;
+
     const nextItem: TaskItem = editingItem
       ? {
           ...editingItem,
           title: title.trim(),
           quadrant,
           notes: notes.trim() || undefined,
-          projectTag: projectTag.trim() || undefined,
+          projectTag: nextProjectTag,
           durationMinutes: safeDuration,
         }
       : {
@@ -85,7 +97,7 @@ export default function CustomizePage() {
           title: title.trim(),
           quadrant,
           notes: notes.trim() || undefined,
-          projectTag: projectTag.trim() || undefined,
+          projectTag: nextProjectTag,
           durationMinutes: safeDuration,
           completed: false,
           selectedToday: true,
@@ -132,7 +144,7 @@ export default function CustomizePage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex items-start justify-between gap-2">
+      <header className="flex items-start justify-between gap-2 pr-20 lg:pr-0">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Kustomisasi</h1>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -213,7 +225,7 @@ export default function CustomizePage() {
                 </div>
                 <p className="mt-0.5 truncate pl-4 text-[11px] text-slate-400">
                   {meta.label} • {item.durationMinutes} menit
-                  {item.projectTag ? ` • ${item.projectTag}` : ''}
+                  {activeTab === 'top3' && item.projectTag ? ` • ${item.projectTag}` : ''}
                 </p>
               </div>
 
@@ -221,13 +233,27 @@ export default function CustomizePage() {
                 {activeTab === 'habits' && (
                   <button
                     onClick={() => toggleHabitToday(item.id)}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-medium ${
+                    aria-label={
                       item.selectedToday !== false
-                        ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                        : 'bg-slate-100 text-slate-400 dark:bg-slate-800'
+                        ? `Sembunyikan ${item.title} hari ini`
+                        : `Aktifkan ${item.title} hari ini`
+                    }
+                    title={
+                      item.selectedToday !== false
+                        ? 'Aktif Hari Ini (klik untuk sembunyikan)'
+                        : 'Disembunyikan (klik untuk aktifkan)'
+                    }
+                    className={`rounded-lg p-2 transition-colors ${
+                      item.selectedToday !== false
+                        ? 'bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 dark:text-blue-400'
+                        : 'text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
-                    {item.selectedToday !== false ? 'Aktif Hari Ini' : 'Disembunyikan'}
+                    {item.selectedToday !== false ? (
+                      <Eye className="h-4 w-4" />
+                    ) : (
+                      <EyeOff className="h-4 w-4" />
+                    )}
                   </button>
                 )}
                 <button
@@ -295,14 +321,16 @@ export default function CustomizePage() {
             })}
           </div>
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <input
-              type="text"
-              placeholder="Tag proyek (opsional)"
-              value={projectTag}
-              onChange={(e) => setProjectTag(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
-            />
+          <div className={`grid grid-cols-1 gap-2 ${activeTab === 'top3' ? 'sm:grid-cols-2' : ''}`}>
+            {activeTab === 'top3' && (
+              <input
+                type="text"
+                placeholder="Tag proyek (opsional)"
+                value={projectTag}
+                onChange={(e) => setProjectTag(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+              />
+            )}
             <input
               type="number"
               min={5}
@@ -310,16 +338,16 @@ export default function CustomizePage() {
               value={durationInput}
               onChange={(e) => setDurationInput(e.target.value)}
               placeholder="Durasi timer (menit)"
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
             />
           </div>
 
-          <input
-            type="text"
+          <textarea
+            rows={3}
             placeholder="Catatan konteks (opsional)..."
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+            className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
           />
 
           <div className="flex gap-2 pt-1">

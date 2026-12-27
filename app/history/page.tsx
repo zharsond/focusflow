@@ -1,8 +1,8 @@
 'use client';
 
-import { CalendarCheck2, CheckCircle2, Sparkles } from 'lucide-react';
+import { Calendar, CalendarCheck2, CheckCircle2, Sparkles } from 'lucide-react';
 import { useFocusFlow } from '@/context/FocusFlowContext';
-import { QUADRANT_META, QuadrantId } from '@/types/focusflow';
+import { DailyLogEntry, QUADRANT_META, QuadrantId } from '@/types/focusflow';
 
 export default function HistoryPage() {
   const { data, isLoaded } = useFocusFlow();
@@ -31,12 +31,40 @@ export default function HistoryPage() {
     }).format(dateObj);
   };
 
+  const formatMonthLabel = (monthKey: string) => {
+    const [year, month] = monthKey.split('-').map(Number);
+    const dateObj = new Date(year, month - 1, 1);
+    return new Intl.DateTimeFormat('id-ID', {
+      month: 'long',
+      year: 'numeric',
+    }).format(dateObj);
+  };
+
+  const monthGroups = data.history.reduce<
+    { monthKey: string; label: string; totalItems: number; entries: DailyLogEntry[] }[]
+  >((acc, entry) => {
+    const monthKey = entry.date.slice(0, 7);
+    const existing = acc.find((group) => group.monthKey === monthKey);
+    if (existing) {
+      existing.entries.push(entry);
+      existing.totalItems += entry.completedItems.length;
+    } else {
+      acc.push({
+        monthKey,
+        label: formatMonthLabel(monthKey),
+        totalItems: entry.completedItems.length,
+        entries: [entry],
+      });
+    }
+    return acc;
+  }, []);
+
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight">Jejak Progress</h1>
+        <h1 className="text-2xl font-bold tracking-tight">History</h1>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Catatan kemenangan kecilmu tanpa tekanan streak atau penalti hari yang terlewat.
+          Catatan pencapaian harianmu yang tersimpan rapi per bulan.
         </p>
       </header>
 
@@ -75,8 +103,8 @@ export default function HistoryPage() {
         </div>
       </section>
 
-      {/* Daftar Riwayat Per Tanggal */}
-      <section className="space-y-3">
+      {/* Daftar Riwayat Per Bulan & Tanggal */}
+      <section className="space-y-4">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
           Log Harian ({data.history.length} Hari Tercatat)
         </h2>
@@ -88,47 +116,72 @@ export default function HistoryPage() {
               Belum ada catatan tersimpan
             </p>
             <p className="mt-1 text-xs text-slate-400">
-              Centang satu prioritas atau kebiasaan di halaman Hari Ini untuk mulai merekam jejakmu.
+              Centang satu prioritas atau kebiasaan di halaman To Do List untuk mulai merekam jejakmu.
             </p>
           </div>
         ) : (
-          data.history.map((entry) => (
-            <div
-              key={entry.date}
-              className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
-            >
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 dark:border-slate-800">
-                <h3 className="text-sm font-semibold">{formatDateLabel(entry.date)}</h3>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                  {entry.completedItems.length} Selesai
-                </span>
-              </div>
+          <div className="space-y-5">
+            {monthGroups.map((group) => (
+              <div
+                key={group.monthKey}
+                className="space-y-3 rounded-3xl border border-slate-200/80 bg-slate-100/60 p-3.5 dark:border-slate-800/80 dark:bg-slate-900/40 sm:p-4"
+              >
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-white text-slate-600 shadow-xs dark:bg-slate-800 dark:text-slate-300">
+                      <Calendar className="h-3.5 w-3.5" />
+                    </span>
+                    <h3 className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+                      {group.label}
+                    </h3>
+                  </div>
+                  <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 shadow-xs dark:bg-slate-800 dark:text-slate-300">
+                    {group.entries.length} Hari • {group.totalItems} Selesai
+                  </span>
+                </div>
 
-              <ul className="mt-3 space-y-2">
-                {entry.completedItems.map((item) => {
-                  const meta = QUADRANT_META[item.quadrant];
-                  return (
-                    <li
-                      key={`${entry.date}-${item.id}`}
-                      className="flex items-center justify-between gap-2 text-xs"
+                <div className="space-y-3">
+                  {group.entries.map((entry) => (
+                    <div
+                      key={entry.date}
+                      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <CheckCircle2 className={`h-4 w-4 shrink-0 ${meta.text}`} />
-                        <span className="truncate font-medium text-slate-700 dark:text-slate-200">
-                          {item.title}
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 dark:border-slate-800">
+                        <h4 className="text-sm font-semibold">{formatDateLabel(entry.date)}</h4>
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          {entry.completedItems.length} Selesai
                         </span>
                       </div>
-                      <span
-                        className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-semibold ${meta.softBg} ${meta.text}`}
-                      >
-                        {item.source}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))
+
+                      <ul className="mt-3 space-y-2.5">
+                        {entry.completedItems.map((item) => {
+                          const meta = QUADRANT_META[item.quadrant];
+                          return (
+                            <li
+                              key={`${entry.date}-${item.id}`}
+                              className="flex items-start gap-2.5 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-800/50"
+                            >
+                              <CheckCircle2 className={`mt-0.5 h-4 w-4 shrink-0 ${meta.text}`} />
+                              <div className="min-w-0 flex-1">
+                                <p className="font-semibold text-slate-800 dark:text-slate-100">
+                                  {item.title}
+                                </p>
+                                {item.completionNote && (
+                                  <p className="mt-1 whitespace-pre-line text-slate-500 dark:text-slate-400">
+                                    {item.completionNote}
+                                  </p>
+                                )}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         )}
       </section>
     </div>

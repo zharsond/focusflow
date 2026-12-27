@@ -3,14 +3,45 @@
 import { useState } from 'react';
 import { Check, Clock, Sparkles } from 'lucide-react';
 import { useFocusFlow } from '@/context/FocusFlowContext';
-import { QUADRANT_META, QuadrantId } from '@/types/focusflow';
+import { QUADRANT_META, QuadrantId, TaskItem } from '@/types/focusflow';
 import { InstallPwaBanner } from '@/components/InstallPwaBanner';
 
+function formatSeconds(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export default function DashboardPage() {
-  const { data, isLoaded, toggleComplete, setActiveTimerTask } = useFocusFlow();
+  const {
+    data,
+    isLoaded,
+    taskTimers,
+    toggleComplete,
+    requestCompleteTask,
+    setActiveTimerTask,
+  } = useFocusFlow();
   const [filter, setFilter] = useState<'ALL' | QuadrantId>('ALL');
 
   if (!isLoaded) return null;
+
+  const handleToggleTask = (listType: 'top3' | 'habits', task: TaskItem) => {
+    if (task.completed) {
+      toggleComplete(listType, task.id);
+      return;
+    }
+    requestCompleteTask(listType, task);
+  };
+
+  const getTimerText = (task: TaskItem, prefixWhenFresh: boolean) => {
+    const remaining = taskTimers[task.id];
+    const hasProgress = remaining !== undefined && remaining < task.durationMinutes * 60;
+    if (hasProgress) {
+      const formatted = formatSeconds(remaining);
+      return prefixWhenFresh ? `Lanjut Fokus (${formatted})` : formatted;
+    }
+    return prefixWhenFresh ? `Mulai Fokus (${task.durationMinutes}m)` : `${task.durationMinutes}m`;
+  };
 
   const completedTop3Count = data.top3.filter((t) => t.completed).length;
   const activeHabits = data.habits.filter((h) => h.selectedToday !== false);
@@ -38,7 +69,7 @@ export default function DashboardPage() {
             <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
               {todayFormatted}
             </p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight">FocusFlow</h1>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight">To Do List</h1>
           </div>
         </div>
 
@@ -70,7 +101,7 @@ export default function DashboardPage() {
               >
                 <div className="flex items-start gap-3">
                   <button
-                    onClick={() => toggleComplete('top3', task.id)}
+                    onClick={() => handleToggleTask('top3', task)}
                     aria-label="Tandai selesai"
                     className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                       task.completed
@@ -113,7 +144,7 @@ export default function DashboardPage() {
                         className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                       >
                         <Clock className="h-3.5 w-3.5" />
-                        Mulai Fokus ({task.durationMinutes}m)
+                        {getTimerText(task, true)}
                       </button>
                     </div>
                   </div>
@@ -164,7 +195,7 @@ export default function DashboardPage() {
               >
                 <div className="flex items-start gap-3 min-w-0">
                   <button
-                    onClick={() => toggleComplete('habits', habit.id)}
+                    onClick={() => handleToggleTask('habits', habit)}
                     aria-label="Centang kebiasaan"
                     className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                       habit.completed
@@ -195,7 +226,7 @@ export default function DashboardPage() {
                   className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
                 >
                   <Clock className="h-3.5 w-3.5" />
-                  {habit.durationMinutes}m
+                  {getTimerText(habit, false)}
                 </button>
               </div>
             );

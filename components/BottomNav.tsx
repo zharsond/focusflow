@@ -5,9 +5,9 @@ import { usePathname } from 'next/navigation';
 import { CheckSquare, Grid2X2, History, SlidersHorizontal } from 'lucide-react';
 
 const NAV_ITEMS = [
-  { href: '/', label: 'Hari Ini', icon: CheckSquare },
+  { href: '/', label: 'To Do List', icon: CheckSquare },
   { href: '/matrix', label: 'Matriks', icon: Grid2X2 },
-  { href: '/history', label: 'Progress', icon: History },
+  { href: '/history', label: 'History', icon: History },
   { href: '/customize', label: 'Kustomisasi', icon: SlidersHorizontal },
 ];
 

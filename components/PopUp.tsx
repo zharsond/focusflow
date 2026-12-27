@@ -46,14 +46,7 @@ export function PopUp({
   if (!isOpen) return null;
 
   return (
-    <div
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
-      }}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-4 backdrop-blur-xs sm:items-center"
-    >
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-4 backdrop-blur-xs sm:items-center">
       <div
         role="dialog"
         aria-modal="true"
